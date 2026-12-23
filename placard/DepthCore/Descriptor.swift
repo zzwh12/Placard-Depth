@@ -57,6 +57,22 @@ extension PackageFiles {
             seen = true
             if off { object["depthEffectDisabled"] = false; objects[i] = object; changed = true }
         }
+        // A common WWDC22 archive already has options but no rendering object.
+        // Preserve all eight original slots and their UID links.
+        if !seen, key.hasSuffix(Self.optionsName), objects.count == 8,
+           (objects[7] as? [String: Any])?["$classname"] as? String == "PRPosterConfigurableOptions",
+           var root = objects[1] as? [String: Any], root["preferredRenderingConfiguration"] == nil,
+           let modern = try PropertyListSerialization.propertyList(from: template, options: [], format: nil) as? [String: Any],
+           let additional = modern["$objects"] as? [Any], additional.count == 12,
+           let fields = additional[1] as? [String: Any] {
+            for field in ["role", "preferredRenderingConfiguration", "luminance", "ambientSupportedDataLayout"] where root[field] == nil {
+                root[field] = fields[field]
+            }
+            objects[1] = root
+            objects.append(contentsOf: additional.dropFirst(8))
+            seen = true
+            changed = true
+        }
         guard seen else { throw RepairFailure.unsupported("未识别已有的渲染选项，已保留原配置。") }
         if changed { archive["$objects"] = objects; try putPlist(key, archive) }
         return changed
@@ -159,7 +175,7 @@ extension PackageFiles {
         }
         wp["family"] = "Clownfish"
         wp["assets"] = assets
-        if (wp["contentVersion"] as? NSNumber)?.doubleValue ?? 0 < 1.01 { wp["contentVersion"] = 1.01 }
+        if ((wp["contentVersion"] as? NSNumber)?.doubleValue ?? 0) < 1.01 { wp["contentVersion"] = 1.01 }
         if wp["disableAdaptiveTime"] == nil { wp["disableAdaptiveTime"] = true }
         if wp["maximumAdaptiveTimeMultiplier"] == nil { wp["maximumAdaptiveTimeMultiplier"] = 2.0 }
         try putPlist(path, wp)

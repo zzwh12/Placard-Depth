@@ -6,34 +6,28 @@ from base64 import b64encode
 from pathlib import Path
 from plistlib import UID, dumps, FMT_BINARY
 
-def keyed(class_name, values, existing):
-    instance_id = len(existing)
-    existing.append({**values, "$class": UID(instance_id + 1)})
-    existing.append({"$classes": [class_name, "NSObject"], "$classname": class_name})
-    return UID(instance_id)
+def class_record(name):
+    return {"$classes": [name, "NSObject"], "$classname": name}
 
 def encode(options):
+    # The first eight slots mirror the legacy WWDC22 archive. Extra objects
+    # are appended so old style, title and home-screen references stay valid.
     objects = ["$null"]
-    root = keyed("PRPosterRenderingConfiguration",
-                 {"motionEffectsDisabled": False, "depthEffectDisabled": False}, objects)
     if options:
-        rendering = root
-        role = UID(len(objects))
-        objects.append("PRPosterRoleLockScreen")
-        empty = keyed("NSArray", {"NS.objects": []}, objects)
-        luminance = UID(len(objects))
-        objects.append(0.5)
-        style = UID(len(objects))
-        objects.append(0)
-        home = keyed("PRPosterDescriptorHomeScreenConfiguration", {
-            "allowsModifyingLegibilityBlur": True, "preferredSolidColors": UID(0),
-            "preferredGradientColors": UID(0), "preferredStyle": style}, objects)
-        root = keyed("PRPosterConfigurableOptions", {
-            "preferredRenderingConfiguration": rendering, "role": role,
-            "preferredHomeScreenConfiguration": home, "preferredTitleColors": empty,
-            "preferredTimeFontConfigurations": empty, "luminance": luminance,
-            "ambientSupportedDataLayout": 0, "displayNameLocalizationKey": UID(0)}, objects)
-    archive = {"$archiver": "NSKeyedArchiver", "$version": 100000, "$objects": objects, "$top": {"root": root}}
+        objects += [
+            {"$class": UID(7), "preferredHomeScreenConfiguration": UID(4), "preferredTitleColors": UID(2),
+             "preferredTimeFontConfigurations": UID(2), "displayNameLocalizationKey": UID(0),
+             "preferredRenderingConfiguration": UID(10), "role": UID(8), "luminance": UID(9),
+             "ambientSupportedDataLayout": 0},
+            {"NS.objects": [], "$class": UID(3)}, class_record("NSArray"),
+            {"allowsModifyingLegibilityBlur": True, "preferredSolidColors": UID(0),
+             "preferredGradientColors": UID(0), "preferredStyle": UID(5), "$class": UID(6)}, 0,
+            class_record("PRPosterDescriptorHomeScreenConfiguration"), class_record("PRPosterConfigurableOptions"),
+            "PRPosterRoleLockScreen", 0.5,
+        ]
+    objects += [{"$class": UID(len(objects)+1), "motionEffectsDisabled": False, "depthEffectDisabled": False},
+                class_record("PRPosterRenderingConfiguration")]
+    archive = {"$archiver": "NSKeyedArchiver", "$version": 100000, "$objects": objects, "$top": {"root": UID(1)}}
     return b64encode(dumps(archive, fmt=FMT_BINARY, sort_keys=False)).decode("ascii")
 
 file = Path("placard/DepthCore/DepthTemplates.swift")

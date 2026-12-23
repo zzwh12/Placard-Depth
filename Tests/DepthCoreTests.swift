@@ -91,6 +91,29 @@ final class DepthCoreTests: XCTestCase {
         XCTAssertEqual(settings["other"] as? Int,77)
         XCTAssertEqual(try out.data(plane("Foreground") + "assets/test.bin"),asset)
     }
+    func testLegacyOptionsWithoutRenderSlot() throws {
+        var files = try fixture(family: "WWDC22", roles: ["background","floating","foreground"])
+        let key = contents + PackageFiles.optionsName
+        try files.put(key, DepthTemplates.options)
+        var options = try files.plist(key)
+        var objects = Array(try XCTUnwrap(options["$objects"] as? [Any]).prefix(8))
+        var first = try XCTUnwrap(objects[1] as? [String: Any])
+        for k in ["role","preferredRenderingConfiguration","luminance","ambientSupportedDataLayout"] { first[k] = nil }
+        first["custom"] = "keep"
+        objects[1] = first
+        objects[5] = 2
+        options["$objects"] = objects
+        try files.putPlist(key, options)
+        let (report, out) = try converted(files)
+        XCTAssertEqual(report.changed, 1)
+        let updated = try XCTUnwrap(try out.plist(key)["$objects"] as? [Any])
+        XCTAssertEqual(updated.count, 12)
+        guard updated.count == 12 else { return }
+        XCTAssertEqual((updated[1] as? [String: Any])?["custom"] as? String,"keep")
+        XCTAssertNotNil((updated[1] as? [String: Any])?["preferredRenderingConfiguration"])
+        XCTAssertEqual(updated[5] as? Int, 2)
+        XCTAssertEqual((updated[10] as? [String: Any])?["depthEffectDisabled"] as? Bool, false)
+    }
     func testNoInventedSubject() throws {
         let (r,_) = try converted(fixture(roles:["background"]))
         XCTAssertEqual(r.skipped,1)
@@ -124,5 +147,28 @@ final class DepthCoreTests: XCTestCase {
         let text = String(decoding: try out.data(plane("Floating") + "main.caml"), as: UTF8.self)
         XCTAssertFalse(text.contains("scriptObject"))
         XCTAssertTrue(text.contains("LKStateSetValue"))
+    }
+
+    func testCommunityMetadata() throws {
+        guard let folder = ProcessInfo.processInfo.environment["FORMAT_SAMPLES"] else {
+            throw XCTSkip("No optional public examples supplied.")
+        }
+        let urls = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "tendies" }
+        guard !urls.isEmpty else { throw XCTSkip("Public samples are offline.") }
+        for sample in urls {
+            let result = url("checked-" + sample.lastPathComponent)
+            let r = try DepthRepair.process(sample, to: result)
+            print("Public sample \(sample.lastPathComponent) changed=\(r.changed) ready=\(r.current) skipped=\(r.skipped) \(r.notes)")
+            XCTAssertGreaterThan(r.changed + r.current, 0, sample.lastPathComponent)
+            if r.changed + r.current == 0 { continue }
+            var checked = PackageFiles(scratch: root)
+            try checked.load(result)
+            XCTAssertTrue(checked.map.keys.contains { $0.hasSuffix(PackageFiles.optionsName) })
+            XCTAssertTrue(checked.map.keys.contains { $0.hasSuffix(PackageFiles.renderingName) })
+            let second = try DepthRepair.process(result, to: url("again-" + sample.lastPathComponent))
+            XCTAssertEqual(second.changed, 0)
+            XCTAssertGreaterThanOrEqual(second.current, 1)
+        }
     }
 }
