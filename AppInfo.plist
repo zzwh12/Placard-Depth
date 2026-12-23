@@ -10,7 +10,7 @@
   <key>UTImportedTypeDeclarations</key><array><dict>
     <key>UTTypeIdentifier</key><string>io.github.zzwh12.placard.tendies</string>
     <key>UTTypeDescription</key><string>Placard Wallpaper</string>
-    <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.zip-archive</string></array>
+    <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string><string>public.zip-archive</string></array>
     <key>UTTypeTagSpecification</key><dict>
       <key>public.filename-extension</key><array><string>tendies</string></array>
     </dict>

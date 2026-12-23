@@ -68,11 +68,12 @@ jobs:
           cd build
           test "$(plutil -extract CFBundleIdentifier raw Payload/placard.app/Info.plist)" = "io.github.zzwh12.PlacardDepth"
           test "$(plutil -extract CFBundleShortVersionString raw Payload/placard.app/Info.plist)" = "2.1.0"
+          test "$(plutil -extract CFBundleVersion raw Payload/placard.app/Info.plist)" = "5"
           test -f Payload/placard.app/placard
           xcrun lipo Payload/placard.app/placard -verify_arch arm64
           plutil -lint Payload/placard.app/Info.plist
-          zip -qry Placard-Depth-2.1.0-4-unsigned.ipa Payload
-          unzip -tq Placard-Depth-2.1.0-4-unsigned.ipa
+          zip -qry Placard-Depth-2.1.0-5-unsigned.ipa Payload
+          unzip -tq Placard-Depth-2.1.0-5-unsigned.ipa
           shasum -a 256 *.ipa > SHA256.txt
           cat SHA256.txt
       - name: Upload IPA

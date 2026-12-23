@@ -219,16 +219,18 @@ final class DepthCoreTests: XCTestCase {
                        try LayerDocument.alignCAP(base,canvas:two,legacyOnly:false))
     }
 
-    func testCommunityMetadata() throws {
+    func testCommunityMetadata() async throws {
         guard let folder = ProcessInfo.processInfo.environment["FORMAT_SAMPLES"] else {
             throw XCTSkip("No optional public examples supplied.")
         }
-        let urls = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "tendies" }
+        let directory = URL(fileURLWithPath: folder, isDirectory: true)
+        let urls = try await ImportSource.files(in: directory)
         guard !urls.isEmpty else { throw XCTSkip("Public samples are offline.") }
         for sample in urls {
             let result = url("checked-" + sample.lastPathComponent)
-            let r = try DepthRepair.process(sample, to: result)
+            let copy = try ImportSource.copy(sample, in: directory)
+            defer { try? FileManager.default.removeItem(at: copy) }
+            let r = try DepthRepair.process(copy, to: result)
             print("Public sample \(sample.lastPathComponent) changed=\(r.changed) ready=\(r.current) skipped=\(r.skipped) \(r.notes)")
             XCTAssertGreaterThan(r.changed + r.current, 0, sample.lastPathComponent)
             if r.changed + r.current == 0 { continue }

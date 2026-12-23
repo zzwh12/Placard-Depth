@@ -34,17 +34,21 @@ struct RepairRecord: Codable, Identifiable, Sendable {
         }.sorted { $0.date > $1.date }
     }
 
-    static func perform(url: URL, progress: @escaping @Sendable (String) -> Void) async throws -> RepairRecord {
+    static func perform(url: URL, folder: URL?, progress: @escaping @Sendable (String) -> Void) async throws -> RepairRecord {
         let fm = FileManager.default
-        let scoped = url.isFileURL && url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let name = url.lastPathComponent
-        guard ["tendies", "zip"].contains(url.pathExtension.lowercased()) else {
+        guard ImportSource.accepts(url) else {
             throw RepairFailure.invalid("请选择 .tendies 或 .zip 壁纸包。")
         }
         let local: URL
-        if url.isFileURL { local = url }
-        else {
+        if url.isFileURL {
+            progress("正在读取壁纸副本")
+            do {
+                local = try ImportSource.copy(url, in: folder)
+            } catch let error as CocoaError {
+                throw RepairFailure.invalid("无法读取“\(name)”。\(error.localizedDescription) 请先将文件下载到“我的 iPhone”或“我的 iPad”，再从文件夹选择。")
+            }
+        } else {
             guard url.scheme == "https", url.host == "raw.githubusercontent.com" else {
                 throw RepairFailure.invalid("壁纸库的下载地址无效。")
             }
@@ -56,7 +60,8 @@ struct RepairRecord: Codable, Identifiable, Sendable {
             }
             local = temp
         }
-        defer { if !url.isFileURL { try? fm.removeItem(at: local) } }
+        defer { try? fm.removeItem(at: local) }
+        try Task.checkCancellation()
         let staged = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? fm.removeItem(at: staged) }
         let report = try DepthRepair.process(local, to: staged, progress: progress)
@@ -88,8 +93,11 @@ final class RepairStore: ObservableObject {
     private var job: Task<Void, Never>?
     private var activeID: UUID?
 
-    func start(_ url: URL) {
-        guard job == nil else { return }
+    func start(_ url: URL, folder: URL? = nil) {
+        guard job == nil else {
+            message = "正在处理上一份壁纸，请完成后再导入。"
+            return
+        }
         let id = UUID()
         activeID = id
         stage = "正在打开壁纸"
@@ -97,7 +105,7 @@ final class RepairStore: ObservableObject {
         job = Task {
             defer { stage = nil; job = nil; activeID = nil }
             do {
-                let record = try await RepairRecord.perform(url: url) { [weak self] phase in
+                let record = try await RepairRecord.perform(url: url, folder: folder) { [weak self] phase in
                     Task { @MainActor in
                         if let self, self.activeID == id { self.stage = phase }
                     }

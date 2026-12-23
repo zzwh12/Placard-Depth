@@ -40,11 +40,14 @@ struct PackageFiles {
         else { throw RepairFailure.invalid("壁纸包中的文件名无效。") }
     }
 
-    mutating func load(_ source: URL) throws {
-        let bytes = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+    static func checkSize(_ bytes: Int) throws {
         guard bytes > 0 && bytes <= 300 * 1024 * 1024 else {
             throw RepairFailure.invalid("请选择大小在 300 MB 以内的壁纸包。")
         }
+    }
+
+    mutating func load(_ source: URL) throws {
+        try Self.checkSize(source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         let archive = try Archive(url: source, accessMode: .read)
         var names = Set<String>()
         var total: UInt64 = 0

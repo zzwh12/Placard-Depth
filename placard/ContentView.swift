@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 @main
 struct PlacardDepthApp: App {
@@ -12,7 +11,7 @@ struct PlacardDepthApp: App {
 
 struct ContentView: View {
     @EnvironmentObject private var store: RepairStore
-    @State private var picker = false
+    @State private var imports = ImportFlow()
     @State private var tab = 0
     @State private var deleting: RepairRecord?
 
@@ -21,7 +20,7 @@ struct ContentView: View {
             NavigationStack {
                 List {
                     Section {
-                        ImportCard { picker = true }
+                        ImportCard { imports.open($0) }
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
                     }
@@ -57,7 +56,7 @@ struct ContentView: View {
                             Text("只在本机生成副本，不写入系统墙纸库。景深按钮和实际遮挡效果取决于锁屏渲染。")
                         }
                         .font(.subheadline)
-                    } footer: { Text("Placard Depth  ·  2.1.0 (4)") }
+                    } footer: { Text("Placard Depth  ·  2.1.0 (5)") }
                 }
                 .navigationTitle("景深修复")
                 .confirmationDialog("从本机移除这份副本？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -84,20 +83,40 @@ struct ContentView: View {
                 }
             }
         }
-        .fileImporter(isPresented: $picker, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
-            do { if let file = try result.get().first { store.start(file) } }
-            catch { if (error as NSError).code != NSUserCancelledError { store.message = error.localizedDescription } }
+        .sheet(item: $imports.panel, onDismiss: { processSelection(imports.dismissed()) }) { panel in
+            switch panel {
+            case .file: ImportPicker(directory: false, finish: didPick).ignoresSafeArea()
+            case .folder: ImportPicker(directory: true, finish: didPick).ignoresSafeArea()
+            case .contents(let folder): FolderContents(folder: folder, finish: didPick)
+            }
         }
-        .onOpenURL { url in if url.isFileURL { tab = 0; store.start(url) } }
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            tab = 0
+            didPick(.file(url))
+        }
         .sheet(item: $store.selected) { item in ResultSheet(item: item) }
         .alert("无法处理壁纸", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
             Button("好", role: .cancel) {}
         } message: { Text(store.message ?? "") }
     }
+
+    private func didPick(_ selection: ImportSelection?) {
+        processSelection(imports.picked(selection))
+    }
+
+    private func processSelection(_ selection: ImportSelection?) {
+        guard let selection else { return }
+        switch selection {
+        case .file(let url, let folder): store.start(url, folder: folder)
+        case .folder(let folder): imports.open(.contents(folder))
+        case .failure(let message): store.message = message
+        }
+    }
 }
 
 private struct ImportCard: View {
-    let action: () -> Void
+    let open: (ImportPanel) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ZStack {
@@ -117,10 +136,20 @@ private struct ImportCard: View {
             Text("为分层壁纸找回景深").font(.title3.bold())
             Text("导入 .tendies 文件后自动检查图层，修复可识别的旧版配置。原文件保持不变。")
                 .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button(action: action) {
+            Button { open(.file) } label: {
                 Label("导入并修复", systemImage: "square.and.arrow.down")
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(Color.white)
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-            }.buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
+            .tint(Color(red: 0, green: 0.40, blue: 0.40))
+            Button { open(.folder) } label: {
+                Label("从文件夹选择", systemImage: "folder")
+                    .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
+            }.buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule)
+            Text("点文件没反应？选择壁纸所在的文件夹，点“打开”，再回到这里选择壁纸包。")
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(.vertical, 4)
     }
 }
