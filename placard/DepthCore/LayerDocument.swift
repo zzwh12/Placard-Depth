@@ -1,7 +1,7 @@
 import Foundation
 
-// Keep nested layer trees, states, timing and image references verbatim.
-// Only change the published root and references that point to that root.
+// Keep authored content, states, timing and image references verbatim.
+// Only change presentation containers and references to the published root.
 enum LayerDocument {
     static func root(_ text: String) throws -> Range<String.Index> {
         guard let tag = text.range(of: #"<CALayer\b[^>]*>"#, options: .regularExpression) else {
@@ -42,7 +42,10 @@ enum LayerDocument {
             throw RepairFailure.unsupported("存在重复的图层 ID，无法保留动画引用。")
         }
         set("id", name, in: &tag)
-        if pixels, let bounds = get("bounds", in: tag) {
+        // Screen density must never be applied to a canvas authored in points.
+        // Legacy CAP files often omit units entirely.
+        if pixels, get("name", in: tag) != "CAPlayground Root Layer",
+           let bounds = get("bounds", in: tag) {
             let parts = bounds.split(whereSeparator: \.isWhitespace).compactMap { Double($0) }
             if parts.count == 4, parts[2] > 0, parts[3] > 0 {
                 let w = Double(canvas.width), h = Double(canvas.height)
@@ -63,10 +66,18 @@ enum LayerDocument {
             let pattern = #"(\btargetId\s*=\s*["'])"# + NSRegularExpression.escapedPattern(for: old) + #"(["'])"#
             text = text.replacingOccurrences(of: pattern, with: "$1" + name + "$2", options: .regularExpression)
         }
+        if let aligned = try alignCAP(text, canvas: canvas, legacyOnly: false) {
+            text = aligned
+        }
+        try validate(text)
+        return text
+    }
+
+    static func validate(_ text: String) throws {
+        guard !text.contains("<!DOCTYPE") else { throw RepairFailure.unsupported("图层文档不受支持。") }
         let parser = XMLParser(data: Data(text.utf8))
         parser.shouldResolveExternalEntities = false
         guard parser.parse() else { throw RepairFailure.unsupported("图层文档损坏，已跳过这份样式。") }
-        return text
     }
 }
 
@@ -77,8 +88,7 @@ extension PackageFiles {
         guard let text = String(data: try data(key), encoding: .utf8) else {
             throw RepairFailure.unsupported("图层文档编码不受支持。")
         }
-        let pixelUnits = (index["unitsInPixelsInPlayer"] as? Bool)
-            ?? ((index["documentWidth"] as? NSNumber).map { $0.intValue > canvas.width + 1 } ?? true)
+        let pixelUnits = (index["unitsInPixelsInPlayer"] as? Bool) ?? false
         let updated = try LayerDocument.publish(text, role: role, canvas: canvas, pixels: pixelUnits, notes: &notes)
         try put(key, Data(updated.utf8))
         try writeIndex(folder, original: index, role: role, canvas: canvas)

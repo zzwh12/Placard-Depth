@@ -71,8 +71,8 @@ jobs:
           test -f Payload/placard.app/placard
           xcrun lipo Payload/placard.app/placard -verify_arch arm64
           plutil -lint Payload/placard.app/Info.plist
-          zip -qry Placard-Depth-2.1.0-unsigned.ipa Payload
-          unzip -tq Placard-Depth-2.1.0-unsigned.ipa
+          zip -qry Placard-Depth-2.1.0-4-unsigned.ipa Payload
+          unzip -tq Placard-Depth-2.1.0-4-unsigned.ipa
           shasum -a 256 *.ipa > SHA256.txt
           cat SHA256.txt
       - name: Upload IPA

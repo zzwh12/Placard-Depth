@@ -12,7 +12,14 @@ struct RepairRecord: Codable, Identifiable, Sendable {
     var output: URL {
         let base = (original as NSString).deletingPathExtension
         let safe = String(base.prefix(48)).replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        return directory.appendingPathComponent((safe.isEmpty ? "Wallpaper" : safe) + (report.changed > 0 ? "-Depth" : "") + ".tendies")
+        let suffix = report.changed == 0 ? "" : (safe.hasSuffix("-Depth") ? "-Aligned" : "-Depth")
+        let filename = (safe.isEmpty ? "Wallpaper" : safe) + suffix + ".tendies"
+        let saved = directory.appendingPathComponent(filename)
+        if suffix == "-Aligned", !FileManager.default.fileExists(atPath: saved.path) {
+            let previous = directory.appendingPathComponent(safe + "-Depth.tendies")
+            if FileManager.default.fileExists(atPath: previous.path) { return previous }
+        }
+        return saved
     }
     var hasFile: Bool { report.changed + report.current > 0 }
 

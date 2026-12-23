@@ -126,7 +126,21 @@ extension PackageFiles {
         }
         let attached = planes.allSatisfy { role, name in role.keys.contains { (primary[$0] as? String) == name } }
         if family == "clownfish" && bound && attached && planes.count == 3 {
-            return optionsChanged || renderingChanged
+            // Build 3 could publish valid depth metadata with an extra @Nx
+            // transform. Recognize that exact layout before the ready shortcut.
+            var aligned = false
+            if let canvas = try? Canvas(wp["logicalScreenClass"] as? String) {
+                for name in planes.values {
+                    let key = folder + "/" + name + "/main.caml"
+                    guard let text = String(data: try data(key), encoding: .utf8),
+                          let corrected = try LayerDocument.alignCAP(text, canvas: canvas, legacyOnly: true) else { continue }
+                    try LayerDocument.validate(corrected)
+                    try put(key, Data(corrected.utf8))
+                    aligned = true
+                }
+            }
+            if aligned { report.note("已修正旧版的额外放大与位置偏移，保留原动画坐标。") }
+            return optionsChanged || renderingChanged || aligned
         }
         let canvas = try Canvas(wp["logicalScreenClass"] as? String)
         let idValue = primary["identifier"] ?? wp["identifier"]

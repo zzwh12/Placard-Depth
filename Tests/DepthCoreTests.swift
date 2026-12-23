@@ -149,6 +149,76 @@ final class DepthCoreTests: XCTestCase {
         XCTAssertTrue(text.contains("LKStateSetValue"))
     }
 
+    private func authoredLayer(_ role: String, oldBug: Bool = false) -> String {
+        let identifier = oldBug ? role : "__capRootLayer__"
+        let zoom = oldBug ? " scale(2.659090909090909, 2.659090909090909, 1)" : ""
+        return """
+        <caml xmlns="http://www.apple.com/CoreAnimation/1.0">
+          <CALayer id="\(identifier)" name="CAPlayground Root Layer" bounds="0 0 440 956" position="220 478" transform="rotate(0deg)\(zoom)">
+            <sublayers>
+              <CALayer id="stage" name="Root Layer" bounds="0 0 440 956" position="220 478" transform="rotate(0deg)">
+                <sublayers><CALayer id="hero" position="220 377" bounds="0 0 440 780"/></sublayers>
+              </CALayer>
+            </sublayers>
+            <states><LKState name="Locked"><elements><LKStateSetValue targetId="hero" keyPath="position.y"><value type="integer" value="377"/></LKStateSetValue></elements></LKState></states>
+          </CALayer>
+        </caml>
+        """
+    }
+
+    func testPointCanvasIsFittedOnceAndBuild3IsRepairable() throws {
+        var files = try fixture(family: "WWDC22")
+        let roles = ["Background","Floating"]
+        for role in roles {
+            let dir = oldFolder + role.lowercased() + ".ca/"
+            try files.putPlist(dir + "index.xml", ["rootDocument":"main.caml"], xml:true)
+            try files.put(dir + "main.caml",Data(authoredLayer(role).utf8))
+        }
+        let (first, repaired) = try converted(files)
+        XCTAssertEqual(first.changed, 1)
+        var old = repaired
+        for role in roles {
+            let key = plane(role) + "main.caml"
+            let text = String(decoding: try repaired.data(key), as: UTF8.self)
+            XCTAssertTrue(text.contains("bounds=\"0 0 390 844\" position=\"195 422\""))
+            XCTAssertTrue(text.contains("bounds=\"0 0 440 956\" position=\"195 422\""))
+            XCTAssertTrue(text.contains("scale(0.8863636363636364, 0.8863636363636364, 1)"))
+            XCTAssertFalse(text.contains("2.659"))
+            XCTAssertEqual(text.components(separatedBy: "scale(").count, 2)
+            XCTAssertTrue(text.contains("id=\"hero\" position=\"220 377\""))
+            XCTAssertTrue(text.contains("type=\"integer\" value=\"377\""))
+            try old.put(key, Data(authoredLayer(role, oldBug:true).utf8))
+        }
+        try old.save(url("build3.tendies"))
+        let migration = try DepthRepair.process(url("build3.tendies"), to: url("build4.tendies"))
+        XCTAssertEqual(migration.changed,1)
+        var updated = PackageFiles(scratch: root)
+        try updated.load(url("build4.tendies"))
+        for key in repaired.map.keys {
+            XCTAssertEqual(try repaired.data(key),try updated.data(key),key)
+        }
+        let again = try DepthRepair.process(url("build4.tendies"), to: url("next.tendies"))
+        XCTAssertEqual(again.changed,0)
+        XCTAssertEqual(again.current,1)
+        XCTAssertEqual(try Data(contentsOf: url("build4.tendies")),try Data(contentsOf: url("next.tendies")))
+    }
+
+    func testDoNotOverrideAuthoredLayout() throws {
+        let canvas = try Canvas("390w-844h@3x~iphone")
+        let base = authoredLayer("Background")
+        let custom = base.replacingOccurrences(of: "rotate(0deg)", with: "rotate(0deg) scale(1.2, 1.2, 1)")
+        XCTAssertNil(try LayerDocument.alignCAP(custom, canvas:canvas, legacyOnly:true))
+        XCTAssertNil(try LayerDocument.alignCAP(custom, canvas:canvas, legacyOnly:false))
+        let extra = base.replacingOccurrences(of: "  </CALayer>\n    </sublayers>", with: "  </CALayer><CALayer name=\"other\"/>\n    </sublayers>")
+        XCTAssertNotEqual(extra, base)
+        XCTAssertNil(try LayerDocument.alignCAP(extra, canvas:canvas, legacyOnly:false))
+        let offset = base.replacingOccurrences(of: "220 478", with: "224 470")
+        XCTAssertNil(try LayerDocument.alignCAP(offset, canvas:canvas, legacyOnly:false))
+        let two = try Canvas("390w-844h@2x~iphone")
+        XCTAssertEqual(try LayerDocument.alignCAP(base,canvas:canvas,legacyOnly:false),
+                       try LayerDocument.alignCAP(base,canvas:two,legacyOnly:false))
+    }
+
     func testCommunityMetadata() throws {
         guard let folder = ProcessInfo.processInfo.environment["FORMAT_SAMPLES"] else {
             throw XCTSkip("No optional public examples supplied.")
