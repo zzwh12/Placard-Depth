@@ -30,6 +30,10 @@ jobs:
               break
             fi
           done
+      - name: Check Swift syntax and app metadata
+        run: |
+          xcrun swiftc -frontend -parse placard/*.swift placard/DepthCore/*.swift
+          plutil -lint AppInfo.plist
       - name: Prepare public format samples
         run: |
           set -eu

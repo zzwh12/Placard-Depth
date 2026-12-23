@@ -79,7 +79,8 @@ struct Wallpaper: Codable, Identifiable, Hashable, Sendable {
     let source: WallpaperSource
 
     var id: String { "\(source.rawValue):\(url)" }
-    nonisolated var downloadURL: URL { source.packageBaseURL.appending(path: url) }    nonisolated var previewURL: URL { source.assetBaseURL.appending(path: preview) }
+    nonisolated var downloadURL: URL { source.packageBaseURL.appending(path: url) }
+    nonisolated var previewURL: URL { source.assetBaseURL.appending(path: preview) }
 
     enum CodingKeys: String, CodingKey {
         case remoteID = "id"
