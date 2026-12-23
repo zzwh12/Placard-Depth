@@ -27,16 +27,11 @@ struct WallpaperGrid: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .fullScreenCover(item: $selectedWallpaper) { wallpaper in
-            NavigationStack {
-                WallpaperDetailView(
-                    wallpaper: wallpaper,
-                    showsAuthor: wallpaper.authors != nil,
-                    transitionNamespace: transitionNamespace
-                )
-            }
-            .navigationTransition(
-                .zoom(sourceID: wallpaper.id, in: transitionNamespace)
+        .navigationDestination(item: $selectedWallpaper) { wallpaper in
+            WallpaperDetailView(
+                wallpaper: wallpaper,
+                showsAuthor: wallpaper.authors != nil,
+                transitionNamespace: transitionNamespace
             )
         }
     }

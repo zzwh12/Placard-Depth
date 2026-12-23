@@ -1,514 +1,171 @@
 import SwiftUI
-import PhotosUI
-import UniformTypeIdentifiers
 import UIKit
-
-private enum TendiesDocumentPicker {
-    static let useCopyMode: Void = {
-        let originalMethod = class_getInstanceMethod(
-            UIDocumentPickerViewController.self,
-            #selector(UIDocumentPickerViewController.init(forOpeningContentTypes:asCopy:))
-        )!
-        let copyMethod = class_getInstanceMethod(
-            UIDocumentPickerViewController.self,
-            #selector(UIDocumentPickerViewController.placard_init(forOpeningContentTypes:asCopy:))
-        )!
-        method_exchangeImplementations(originalMethod, copyMethod)
-    }()
-}
-
-private extension UIDocumentPickerViewController {
-    @objc func placard_init(
-        forOpeningContentTypes contentTypes: [UTType],
-        asCopy: Bool
-    ) -> UIDocumentPickerViewController {
-        placard_init(forOpeningContentTypes: contentTypes, asCopy: true)
-    }
-}
+import UniformTypeIdentifiers
 
 @main
-struct PlacardApp: App {
-    init() {
-        let paths = SandboxTokenStore.consumeSavedTokens()
-        if !paths.isEmpty {
-            NSLog("[Placard] consumed sandbox tokens for: %@", paths.joined(separator: ", "))
-        }
-    }
-
+struct PlacardDepthApp: App {
+    @StateObject private var store = RepairStore()
     var body: some Scene {
-        WindowGroup {
-            if SystemCompatibility.isSupported {
-                PlacardRootView()
-            } else {
-                UnsupportedSystemView()
-            }
-        }
+        WindowGroup { ContentView().environmentObject(store) }
     }
 }
 
-struct UnsupportedSystemView: View {
-    var body: some View {
-        ContentUnavailableView {
-            Label("Unsupported System Version", systemImage: "exclamationmark.triangle")
-        } description: {
-            Text("This version of iOS/iPadOS is not supported.\nSupported: \(SystemCompatibility.supportedRangeDescription)")
-        }
-    }
-}
-
-struct PlacardRootView: View {
-    @State private var selection: AppTab = .browse
+struct ContentView: View {
+    @EnvironmentObject private var store: RepairStore
+    @State private var picker = false
+    @State private var tab = 0
+    @State private var deleting: RepairRecord?
 
     var body: some View {
-        TabView(selection: $selection) {
-            Tab("Browse", systemImage: "square.grid.2x2", value: .browse) {
-                WallpaperBrowserView()
-            }
-
-            Tab("Create", systemImage: "plus", value: .create) {
-                CustomWallpaperView()
-            }
-
-            Tab("Library", systemImage: "rectangle.stack", value: .library) {
-                InstalledWallpapersView()
-            }
-        }
-        .tint(.accentColor)
-    }
-}
-
-private enum AppTab: Hashable {
-    case browse
-    case create
-    case library
-}
-
-struct WallpaperBrowserView: View {
-    private static let importablePackageTypes = ["tendies"].compactMap {
-        UTType(filenameExtension: $0, conformingTo: .data)
-    }
-
-    private let catalog: WallpaperCatalog
-
-    @State private var collection: WallpaperCollection = .caPlayground
-    @State private var loadState: CatalogLoadState = .idle
-    @State private var query = ""
-    @State private var sortOrder: WallpaperSortOrder = .random
-    @State private var ordered: [Wallpaper] = []
-    @State private var loadedCollection: WallpaperCollection?
-    @State private var isImportingPackage = false
-    @State private var importCoordinator = InstallCoordinator()
-    @State private var isShowingSettings = false
-
-    init(catalog: WallpaperCatalog = .live) {
-        self.catalog = catalog
-        _ = TendiesDocumentPicker.useCopyMode
-    }
-
-    private var displayedWallpapers: [Wallpaper] {
-        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedQuery.isEmpty else { return ordered }
-        return ordered.filter {
-            $0.name.localizedCaseInsensitiveContains(trimmedQuery)
-                || $0.authors?.localizedCaseInsensitiveContains(trimmedQuery) == true
-        }
-    }
-
-    @ViewBuilder
-    private var unavailableOverlay: some View {
-        switch loadState {
-        case .failed(let message):
-            ContentUnavailableView {
-                Label("Unable to Load", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Retry") { Task { await load(collection) } }
-            }
-        case .loaded where displayedWallpapers.isEmpty:
-            ContentUnavailableView.search(text: query)
-        default:
-            EmptyView()
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                switch loadState {
-                case .idle, .loading:
-                    WallpaperLoadingGrid()
-                case .loaded where !displayedWallpapers.isEmpty:
-                    WallpaperGrid(wallpapers: displayedWallpapers)
-                default:
-                    EmptyView()
-                }
-            }
-            .overlay { unavailableOverlay }
-            .navigationTitle(collection.title)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Settings", systemImage: "gearshape") {
-                        isShowingSettings = true
+        TabView(selection: $tab) {
+            NavigationStack {
+                List {
+                    Section {
+                        ImportCard { picker = true }
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                     }
-                    .labelStyle(.iconOnly)
-                }
-
-                ToolbarItem(placement: .principal) {
-                    Picker("Wallpaper Source", selection: $collection) {
-                        ForEach(WallpaperCollection.allCases) { collection in
-                            Text(collection.title).tag(collection)
+                    Section("最近的副本") {
+                        if store.records.isEmpty {
+                            Label("处理后的壁纸会保存在这里", systemImage: "tray")
+                                .foregroundStyle(.secondary).font(.subheadline).padding(.vertical, 10)
                         }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 190)
-                }
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Import Wallpaper", systemImage: "square.and.arrow.down") {
-                        isImportingPackage = true
-                    }
-                    .labelStyle(.iconOnly)
-                    .disabled(importCoordinator.state.isWorking)
-                }
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Sort", selection: $sortOrder) {
-                            ForEach(WallpaperSortOrder.allCases) { order in
-                                Label(order.title, systemImage: order.symbol).tag(order)
+                        ForEach(store.records) { item in
+                            Button { store.selected = item } label: {
+                                HStack(spacing: 13) {
+                                    Image(systemName: item.report.changed > 0 ? "square.3.layers.3d" : "checkmark.circle")
+                                        .font(.title2).foregroundStyle(.teal)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(item.original).lineLimit(1).truncationMode(.middle)
+                                            .font(.headline).foregroundStyle(.primary)
+                                        Text(item.report.title + " · " + item.date.formatted(date: .numeric, time: .shortened))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                                }.padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+                            .swipeActions {
+                                Button("移除", role: .destructive) { deleting = item }
                             }
                         }
-                    } label: {
-                        Label("Sort", systemImage: "arrow.up.arrow.down")
                     }
+                    Section {
+                        DisclosureGroup("哪些壁纸可以修复？") {
+                            Text("适用于已分开制作背景和主体的分层壁纸。单张照片、视频和空间场景无法通过修改配置生成前景。")
+                            Text("只在本机生成副本，不写入系统墙纸库。景深按钮和实际遮挡效果取决于锁屏渲染。")
+                        }
+                        .font(.subheadline)
+                    } footer: { Text("Placard Depth  ·  2.1.0") }
                 }
+                .navigationTitle("景深修复")
+                .confirmationDialog("从本机移除这份副本？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                    titleVisibility: .visible, presenting: deleting) { item in
+                    Button("移除副本", role: .destructive) { store.remove(item) }
+                    Button("取消", role: .cancel) {}
+                } message: { _ in Text("不会删除原始文件或已经导出的副本。") }
             }
-            .onChange(of: sortOrder) { _, _ in applyOrder() }
-            .sheet(isPresented: $isShowingSettings) { PlacardSettingsView() }
-            .searchable(text: $query, prompt: "Search")
-            .refreshable { await refresh() }
-            .task(id: collection) { await loadIfNeeded(collection) }
-            .fileImporter(
-                isPresented: $isImportingPackage,
-                allowedContentTypes: Self.importablePackageTypes,
-                allowsMultipleSelection: true
-            ) { result in
-                if case .success(let packageURLs) = result, !packageURLs.isEmpty {
-                    importCoordinator.install(packagesAt: packageURLs)
-                }
-            }
-            .alert(
-                "Unable to Import Wallpaper",
-                isPresented: .init(
-                    get: { importCoordinator.state.isTerminal },
-                    set: { if !$0 { importCoordinator.reset() } }
-                )
-            ) {
-                Button("OK", role: .cancel) { importCoordinator.reset() }
-            } message: {
-                Text(importCoordinator.state.message)
-            }
-            .alert(
-                "Wallpaper Installed",
-                isPresented: importLocationNoticePresented
-            ) {
-                Button("Don't Show Again") {
-                    WallpaperLocationNotice.disable()
-                    importCoordinator.continueAfterLocationNotice()
-                }
-                Button("Continue") {
-                    importCoordinator.continueAfterLocationNotice()
-                }
-            } message: {
-                Text("After the screen refreshes, open the system Add New Wallpaper page and find your wallpaper by name.")
-            }
-            .overlay {
-                if importCoordinator.state == .respringing {
-                    NeoSpringView()
-                        .ignoresSafeArea()
-                        .transition(.opacity)
-                } else if importCoordinator.state.isWorking {
-                    ProgressView(importCoordinator.state.message)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 14)
-                        .placardGlass(in: .rect(cornerRadius: 18))
+            .tabItem { Label("修复", systemImage: "square.3.layers.3d") }.tag(0)
+            NavigationStack { CatalogView() }
+                .tabItem { Label("壁纸库", systemImage: "rectangle.grid.2x2") }.tag(1)
+        }
+        .tint(Color(red: 0.01, green: 0.55, blue: 0.53))
+        .overlay {
+            if let stage = store.stage {
+                ZStack {
+                    Color.black.opacity(0.22).ignoresSafeArea()
+                    VStack(spacing: 18) {
+                        ProgressView().controlSize(.large)
+                        Text(stage).font(.headline)
+                        Button("取消") { store.cancel() }
+                    }
+                    .padding(34).placardGlass(in: RoundedRectangle(cornerRadius: 28))
                 }
             }
         }
-    }
-
-    private func applyOrder() {
-        guard case .loaded(let wallpapers) = loadState else { return }
-        ordered = sortOrder.apply(to: wallpapers)
-    }
-
-    private var importLocationNoticePresented: Binding<Bool> {
-        Binding(
-            get: { importCoordinator.state == .installed },
-            set: { isPresented in
-                if !isPresented {
-                    importCoordinator.continueAfterLocationNotice()
-                }
-            }
-        )
-    }
-
-    /// Initial load / collection change: show the loading grid, then fetch.
-    private func loadIfNeeded(_ targetCollection: WallpaperCollection) async {
-        guard loadedCollection != targetCollection else { return }
-        await load(targetCollection)
-    }
-
-    private func load(_ targetCollection: WallpaperCollection) async {
-        loadState = .loading
-        ordered = []
-        await fetch(targetCollection, policy: .cached)
-    }
-
-    /// Pull to refresh: keep the current content on screen while fetching so
-    /// swapping to a loading state doesn't cancel the refresh task mid-request.
-    private func refresh() async {
-        await fetch(collection, policy: .refresh)
-    }
-
-    private func fetch(
-        _ targetCollection: WallpaperCollection,
-        policy: CatalogFetchPolicy
-    ) async {
-        do {
-            let wallpapers = try await catalog.fetch(targetCollection, policy)
-            guard targetCollection == collection else { return }
-            loadState = .loaded(wallpapers)
-            loadedCollection = targetCollection
-            applyOrder()
-        } catch is CancellationError {
-            return
-        } catch let error as URLError where error.code == .cancelled {
-            return
-        } catch {
-            // Only surface a hard failure when there's nothing already shown;
-            // a failed refresh should quietly keep the existing wallpapers.
-            if case .loaded = loadState { return }
-            loadState = .failed(error.localizedDescription)
+        .fileImporter(isPresented: $picker, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+            do { if let file = try result.get().first { store.start(file) } }
+            catch { if (error as NSError).code != NSUserCancelledError { store.message = error.localizedDescription } }
         }
+        .onOpenURL { url in if url.isFileURL { tab = 0; store.start(url) } }
+        .sheet(item: $store.selected) { item in ResultSheet(item: item) }
+        .alert("无法处理壁纸", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
+            Button("好", role: .cancel) {}
+        } message: { Text(store.message ?? "") }
     }
-
 }
 
-private enum CatalogLoadState: Equatable {
-    case idle
-    case loading
-    case loaded([Wallpaper])
-    case failed(String)
-
+private struct ImportCard: View {
+    let action: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 26).fill(
+                    LinearGradient(colors: [Color(red: 0.09, green: 0.19, blue: 0.31), Color(red: 0.16, green: 0.63, blue: 0.65)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+                VStack(spacing: -34) {
+                    Text("9:41").font(.system(size: 76, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white).monospacedDigit()
+                    Image(systemName: "mountain.2.fill").resizable().scaledToFit().frame(height: 103)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Color(red: 0.05, green: 0.23, blue: 0.29), .mint)
+                        .accessibilityHidden(true)
+                }.padding(.top, 20).accessibilityHidden(true)
+            }
+            .frame(height: 162).clipShape(.rect(cornerRadius: 24))
+            Text("为分层壁纸找回景深").font(.title3.bold())
+            Text("导入 .tendies 文件后自动检查图层，修复可识别的旧版配置。原文件保持不变。")
+                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button(action: action) {
+                Label("导入并修复", systemImage: "square.and.arrow.down")
+                    .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+            }.buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
+        }.padding(.vertical, 4)
+    }
 }
 
-struct CustomWallpaperView: View {
-    @State private var selectedVideo: PhotosPickerItem?
-    @State private var draft: VideoWallpaperDraft?
-    @State private var importedVideoURL: URL?
-    @State private var isImportingVideo = false
-    @State private var videoImportError: String?
-
+private struct ResultSheet: View {
+    let item: RepairRecord
+    @State private var exporting = false
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            // Fills the visible height so the picker owns the page instead of
-            // leaving a void below it, but still scrolls at large text sizes.
-            GeometryReader { proxy in
-                ScrollView {
-                    VStack(spacing: 12) {
-                        videoPickerCard
-                            .frame(maxHeight: .infinity)
-                        supportSection
+            List {
+                Section {
+                    VStack(spacing: 10) {
+                        Image(systemName: item.hasFile ? "checkmark.circle.fill" : "info.circle.fill")
+                            .font(.system(size: 46)).foregroundStyle(item.hasFile ? Color.teal : Color.orange)
+                        Text(item.report.title).font(.title2.bold()).multilineTextAlignment(.center)
+                        Text(item.original).foregroundStyle(.secondary).font(.footnote).multilineTextAlignment(.center)
+                    }.frame(maxWidth: .infinity).padding(.vertical).listRowBackground(Color.clear)
+                }
+                Section("检测结果") {
+                    LabeledContent("已修复", value: String(item.report.changed))
+                    LabeledContent("原配置已就绪", value: String(item.report.current))
+                    LabeledContent("已跳过", value: String(item.report.skipped))
+                    ForEach(item.report.notes, id: \.self) { note in Text(note).font(.footnote).foregroundStyle(.secondary) }
+                }
+                if item.hasFile {
+                    Section {
+                        Button { exporting = true } label: { Label("保存到“文件”", systemImage: "folder") }
+                        ShareLink(item: item.output) { Label("分享壁纸包", systemImage: "square.and.arrow.up") }
+                    } footer: {
+                        Text("已保留本机副本。这里检查的是文件配置，实际景深效果需要在锁屏上确认。")
                     }
-                    .frame(maxWidth: 420)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 16)
-                    .frame(minHeight: proxy.size.height)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-            }
-            .navigationTitle("Create")
-            .onChange(of: selectedVideo) { _, item in
-                guard let item else { return }
-                importVideo(item)
-            }
-            .sheet(item: $draft, onDismiss: cleanUpImportedVideo) { draft in
-                VideoWallpaperDetailView(draft: draft)
-            }
-            .alert(
-                "Unable to Import Video",
-                isPresented: .init(
-                    get: { videoImportError != nil },
-                    set: { if !$0 { videoImportError = nil } }
-                ),
-                presenting: videoImportError
-            ) { _ in
-                Button("OK", role: .cancel) { videoImportError = nil }
-            } message: {
-                Text($0)
-            }
-            .overlay {
-                if isImportingVideo {
-                    ProgressView("Importing…")
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 14)
-                        .placardGlass(in: .rect(cornerRadius: 18))
                 }
             }
+            .navigationTitle("处理结果").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .sheet(isPresented: $exporting) { ExportPicker(url: item.output).ignoresSafeArea() }
         }
-    }
-
-    /// One large tap target instead of a card wrapped around a button — the whole
-    /// area is the picker, so the page reads as a single action.
-    private var videoPickerCard: some View {
-        PhotosPicker(selection: $selectedVideo, matching: .videos) {
-            VStack(spacing: 8) {
-                Image(systemName: "video.badge.plus")
-                    .font(.system(size: 38))
-                    .foregroundStyle(.tint)
-                    .padding(.bottom, 4)
-
-                Text("Choose Video")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.primary)
-
-                Text("Choose a vertical video to turn into a Lock Screen wallpaper.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text("Up to 12 seconds")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 28)
-            .padding(.vertical, 40)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .disabled(isImportingVideo)
-        .background(.tint.opacity(0.08), in: .rect(cornerRadius: 26))
-        .overlay {
-            RoundedRectangle(cornerRadius: 26)
-                .strokeBorder(
-                    .tint.opacity(0.35),
-                    style: StrokeStyle(lineWidth: 1.5, dash: [7, 6])
-                )
-        }
-    }
-
-    /// Developer link and donation code share one grouped container so they read
-    /// as secondary information rather than two more standalone cards.
-    private var supportSection: some View {
-        VStack(spacing: 0) {
-            developerRow
-            Divider().padding(.leading, 16)
-            donationRow
-        }
-        .placardGlass(in: .rect(cornerRadius: 22))
-    }
-
-    private var developerRow: some View {
-        HStack(spacing: 12) {
-            Image("DeveloperAvatar")
-                .resizable()
-                .scaledToFill()
-                .frame(width: 36, height: 36)
-                .clipShape(.circle)
-
-            Text("Developer")
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-
-            Spacer(minLength: 8)
-
-            HStack(spacing: 0) {
-                developerSocialLink("X", image: "SocialX", url: "https://x.com/Frs0n_")
-                developerSocialLink("GitHub", image: "SocialGitHub", url: "https://github.com/frs0n")
-                developerSocialLink("抖音", image: "SocialDouyin", url: "https://v.douyin.com/jIfvCCHjwFE")
-            }
-        }
-        .padding(.leading, 16)
-        .padding(.trailing, 8)
-        .padding(.vertical, 8)
-    }
-
-    private func developerSocialLink(_ name: String, image: String, url: String) -> some View {
-        Link(destination: URL(string: url)!) {
-            Image(image)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 20, height: 20)
-                .foregroundStyle(.secondary)
-                .frame(width: 44, height: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("SUSS · " + name)
-    }
-
-    private var donationRow: some View {
-        DisclosureGroup {
-            Image("DonationCode")
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .frame(maxWidth: 220)
-                .clipShape(.rect(cornerRadius: 12))
-                .frame(maxWidth: .infinity)
-                .padding(.top, 12)
-                .padding(.bottom, 4)
-        } label: {
-            Label {
-                Text("Thanks SUSS - WeChat Donation Code")
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-            } icon: {
-                Image(systemName: "cup.and.saucer.fill")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .tint(.secondary)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-    }
-
-    private func importVideo(_ item: PhotosPickerItem) {
-        isImportingVideo = true
-        Task {
-            defer {
-                selectedVideo = nil
-                isImportingVideo = false
-            }
-            do {
-                guard let video = try await item.loadTransferable(type: ImportedVideo.self) else {
-                    throw VideoWallpaperError.invalidVideo
-                }
-                importedVideoURL = video.url
-                draft = VideoWallpaperDraft(url: video.url)
-            } catch {
-                videoImportError = error.localizedDescription
-            }
-        }
-    }
-
-    private func cleanUpImportedVideo() {
-        guard let importedVideoURL else { return }
-        try? FileManager.default.removeItem(at: importedVideoURL)
-        self.importedVideoURL = nil
     }
 }
 
-#Preview("Browser") {
-    PlacardRootView()
-}
-
-#Preview("Unavailable") {
-    WallpaperBrowserView(catalog: .failingPreview)
+private struct ExportPicker: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+    }
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
 }

@@ -1,0 +1,62 @@
+name: Placard Depth
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: placard-depth-main
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: |
+          if test -d /Applications/Xcode_26.5.app; then
+            echo "DEVELOPER_DIR=/Applications/Xcode_26.5.app/Contents/Developer" >> "$GITHUB_ENV"
+          fi
+      - name: Test wallpaper imports
+        run: |
+          xcodebuild -version
+          swift test --jobs 3
+      - name: Build for iPhone and iPad
+        if: ${{ !cancelled() }}
+        run: |
+          set -eo pipefail
+          xcodebuild -project placard.xcodeproj -scheme placard \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM="" CODE_SIGN_IDENTITY="" build | tee "$RUNNER_TEMP/build.log" | \
+            grep -E 'error:|warning:|BUILD SUCCEEDED|BUILD FAILED|Resolve Package Graph|Resolved source packages' || { tail -n 40 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: Check and package unsigned IPA
+        run: |
+          set -eu
+          mkdir -p build/Payload
+          ditto "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/placard.app" build/Payload/placard.app
+          cd build
+          test "$(plutil -extract CFBundleIdentifier raw Payload/placard.app/Info.plist)" = "io.github.zzwh12.PlacardDepth"
+          test "$(plutil -extract CFBundleShortVersionString raw Payload/placard.app/Info.plist)" = "2.1.0"
+          test -f Payload/placard.app/placard
+          xcrun lipo -verify_arch arm64 Payload/placard.app/placard
+          plutil -lint Payload/placard.app/Info.plist
+          zip -qry Placard-Depth-2.1.0-unsigned.ipa Payload
+          unzip -tq Placard-Depth-2.1.0-unsigned.ipa
+          shasum -a 256 *.ipa > SHA256.txt
+          cat SHA256.txt
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Placard-Depth-IPA
+          path: |
+            build/*.ipa
+            build/SHA256.txt
+          if-no-files-found: error
+          retention-days: 14

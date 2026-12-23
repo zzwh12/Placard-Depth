@@ -16,7 +16,7 @@ enum WallpaperCollection: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum WallpaperSource: String, Codable, Sendable {
+enum WallpaperSource: String, Codable, Hashable, Sendable {
     case nugget
     case caPlayground
 
@@ -31,13 +31,6 @@ enum WallpaperSource: String, Codable, Sendable {
         switch self {
         case .nugget: WallpaperCatalog.nuggetPackageBaseURL
         case .caPlayground: WallpaperCatalog.caPlaygroundPackageBaseURL
-        }
-    }
-
-    nonisolated var directPackageBaseURL: URL {
-        switch self {
-        case .nugget: URL(string: "https://raw.githubusercontent.com/SerStars/nugget-wallpapers/main/")!
-        case .caPlayground: URL(string: "https://raw.githubusercontent.com/CAPlayground/wallpapers/main/")!
         }
     }
 }
@@ -75,7 +68,7 @@ enum WallpaperSortOrder: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-struct Wallpaper: Codable, Identifiable, Equatable, Sendable {
+struct Wallpaper: Codable, Identifiable, Hashable, Sendable {
     let remoteID: Int?
     let name: String
     let description: String?
@@ -86,11 +79,7 @@ struct Wallpaper: Codable, Identifiable, Equatable, Sendable {
     let source: WallpaperSource
 
     var id: String { "\(source.rawValue):\(url)" }
-    nonisolated var downloadURL: URL { source.packageBaseURL.appending(path: url) }
-    nonisolated var downloadCandidates: [URL] {
-        [downloadURL, source.directPackageBaseURL.appending(path: url)]
-    }
-    nonisolated var previewURL: URL { source.assetBaseURL.appending(path: preview) }
+    nonisolated var downloadURL: URL { source.packageBaseURL.appending(path: url) }    nonisolated var previewURL: URL { source.assetBaseURL.appending(path: preview) }
 
     enum CodingKeys: String, CodingKey {
         case remoteID = "id"
@@ -153,10 +142,10 @@ struct Wallpaper: Codable, Identifiable, Equatable, Sendable {
 }
 
 struct WallpaperCatalog: Sendable {
-    nonisolated static let nuggetAssetBaseURL = URL(string: "https://cdn.jsdmirror.com/gh/SerStars/nugget-wallpapers@main/")!
-    nonisolated static let nuggetPackageBaseURL = URL(string: "https://gh-proxy.com/https://raw.githubusercontent.com/SerStars/nugget-wallpapers/main/")!
-    nonisolated static let caPlaygroundAssetBaseURL = URL(string: "https://cdn.jsdmirror.com/gh/CAPlayground/wallpapers@main/")!
-    nonisolated static let caPlaygroundPackageBaseURL = URL(string: "https://gh-proxy.com/https://raw.githubusercontent.com/CAPlayground/wallpapers/main/")!
+    nonisolated static let nuggetAssetBaseURL = URL(string: "https://cdn.jsdelivr.net/gh/SerStars/nugget-wallpapers@main/")!
+    nonisolated static let nuggetPackageBaseURL = URL(string: "https://raw.githubusercontent.com/SerStars/nugget-wallpapers/main/")!
+    nonisolated static let caPlaygroundAssetBaseURL = URL(string: "https://cdn.jsdelivr.net/gh/CAPlayground/wallpapers@main/")!
+    nonisolated static let caPlaygroundPackageBaseURL = URL(string: "https://raw.githubusercontent.com/CAPlayground/wallpapers/main/")!
 
     var fetch: @Sendable (WallpaperCollection, CatalogFetchPolicy) async throws -> [Wallpaper]
 
