@@ -69,7 +69,7 @@ jobs:
           test "$(plutil -extract CFBundleIdentifier raw Payload/placard.app/Info.plist)" = "io.github.zzwh12.PlacardDepth"
           test "$(plutil -extract CFBundleShortVersionString raw Payload/placard.app/Info.plist)" = "2.1.0"
           test -f Payload/placard.app/placard
-          xcrun lipo -verify_arch arm64 Payload/placard.app/placard
+          xcrun lipo Payload/placard.app/placard -verify_arch arm64
           plutil -lint Payload/placard.app/Info.plist
           zip -qry Placard-Depth-2.1.0-unsigned.ipa Payload
           unzip -tq Placard-Depth-2.1.0-unsigned.ipa
