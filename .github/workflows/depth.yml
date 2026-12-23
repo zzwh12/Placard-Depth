@@ -1,6 +1,12 @@
 name: Placard Depth
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS build host (the IPA always targets arm64 iOS)"
+        type: choice
+        options: [macos-26-intel, macos-15-intel, macos-26, macos-15]
+        default: macos-26-intel
   push:
     branches: [main]
 permissions:
@@ -10,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v5
