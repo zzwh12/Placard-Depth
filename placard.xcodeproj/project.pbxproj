@@ -11,12 +11,24 @@
 		D1664C2D303161240037E861 /* Appicon.icon in Resources */ = {isa = PBXBuildFile; fileRef = D1664C2C303161240037E861 /* Appicon.icon */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		C60000000000000000000001 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000100000000;
+			remoteInfo = placard;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		C60000000000000000000002 /* CatalogUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CatalogUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000120 /* placard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = placard.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D1664C2C303161240037E861 /* Appicon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Appicon.icon; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		C60000000000000000000003 /* CatalogUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = CatalogUITests; sourceTree = "<group>"; };
 		000000000000000000000010 /* placard */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = placard;
@@ -25,6 +37,7 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		C60000000000000000000004 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; files = (); };
 		000000000000000130000000 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
@@ -39,6 +52,7 @@
 			children = (
 				D1664C2C303161240037E861 /* Appicon.icon */,
 				000000000000000000000010 /* placard */,
+				C60000000000000000000003 /* CatalogUITests */,
 				000000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -47,6 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000120 /* placard.app */,
+				C60000000000000000000002 /* CatalogUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -54,6 +69,21 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		C60000000000000000000005 /* CatalogUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C60000000000000000000009;
+			buildPhases = (
+				C60000000000000000000006 /* Sources */,
+				C60000000000000000000004 /* Frameworks */,
+			);
+			buildRules = ();
+			dependencies = (C60000000000000000000007 /* placard */,);
+			fileSystemSynchronizedGroups = (C60000000000000000000003 /* CatalogUITests */,);
+			name = CatalogUITests;
+			productName = CatalogUITests;
+			productReference = C60000000000000000000002 /* CatalogUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		000000000000000100000000 /* placard */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 000000000000000110000000 /* Build configuration list for PBXNativeTarget "placard" */;
@@ -85,6 +115,10 @@
 				LastSwiftUpdateCheck = 2630;
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
+					C60000000000000000000005 = {
+						CreatedOnToolsVersion = 26.5;
+						TestTargetID = 000000000000000100000000;
+					};
 					000000000000000100000000 = {
 						CreatedOnToolsVersion = 26.3;
 					};
@@ -109,6 +143,7 @@
 			projectRoot = "";
 			targets = (
 				000000000000000100000000 /* placard */,
+				C60000000000000000000005 /* CatalogUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -123,6 +158,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		C60000000000000000000006 /* Sources */ = {isa = PBXSourcesBuildPhase; files = (); };
 		000000000000000120000000 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
@@ -130,7 +166,39 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		C60000000000000000000007 /* placard */ = {isa = PBXTargetDependency; target = 000000000000000100000000 /* placard */; targetProxy = C60000000000000000000001; };
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		C60000000000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zzwh12.PlacardDepth.CatalogUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = placard;
+			};
+			name = Debug;
+		};
+		C6000000000000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zzwh12.PlacardDepth.CatalogUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = placard;
+			};
+			name = Release;
+		};
 		000000000000000011000000 /* Debug configuration for PBXProject "placard" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -268,7 +336,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = Appicon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = AppInfo.plist;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -308,7 +376,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = Appicon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = AppInfo.plist;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -346,6 +414,11 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		C60000000000000000000009 /* CatalogUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (C60000000000000000000008 /* Debug */, C6000000000000000000000A /* Release */,);
+			defaultConfigurationName = Release;
+		};
 		000000000000000010000000 /* Build configuration list for PBXProject "placard" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

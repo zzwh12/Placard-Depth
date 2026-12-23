@@ -56,7 +56,7 @@ struct ContentView: View {
                             Text("只在本机生成副本，不写入系统墙纸库。景深按钮和实际遮挡效果取决于锁屏渲染。")
                         }
                         .font(.subheadline)
-                    } footer: { Text("Placard Depth  ·  2.1.0 (5)") }
+                    } footer: { Text("Placard Depth  ·  2.1.0 (6)") }
                 }
                 .navigationTitle("景深修复")
                 .confirmationDialog("从本机移除这份副本？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),

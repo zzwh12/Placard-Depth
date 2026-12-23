@@ -68,12 +68,12 @@ jobs:
           cd build
           test "$(plutil -extract CFBundleIdentifier raw Payload/placard.app/Info.plist)" = "io.github.zzwh12.PlacardDepth"
           test "$(plutil -extract CFBundleShortVersionString raw Payload/placard.app/Info.plist)" = "2.1.0"
-          test "$(plutil -extract CFBundleVersion raw Payload/placard.app/Info.plist)" = "5"
+          test "$(plutil -extract CFBundleVersion raw Payload/placard.app/Info.plist)" = "6"
           test -f Payload/placard.app/placard
           xcrun lipo Payload/placard.app/placard -verify_arch arm64
           plutil -lint Payload/placard.app/Info.plist
-          zip -qry Placard-Depth-2.1.0-5-unsigned.ipa Payload
-          unzip -tq Placard-Depth-2.1.0-5-unsigned.ipa
+          zip -qry Placard-Depth-2.1.0-6-unsigned.ipa Payload
+          unzip -tq Placard-Depth-2.1.0-6-unsigned.ipa
           shasum -a 256 *.ipa > SHA256.txt
           cat SHA256.txt
       - name: Upload IPA
@@ -85,3 +85,51 @@ jobs:
             build/SHA256.txt
           if-no-files-found: error
           retention-days: 14
+  catalog-ui:
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select iPhone simulator
+        run: |
+          set -eu
+          for version in 26.5 26.4.1 26.3 26.2; do
+            if test -d "/Applications/Xcode_$version.app"; then
+              export DEVELOPER_DIR="/Applications/Xcode_$version.app/Contents/Developer"
+              echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+          xcodebuild -version
+          python3 - <<'PY'
+          import json, os, subprocess
+          def run(*args):
+              return subprocess.check_output(["xcrun", *args], text=True)
+          sdk = tuple(map(int, run("--sdk", "iphonesimulator", "--show-sdk-version").strip().split(".")))
+          devices = json.loads(run("simctl", "list", "devices", "available", "-j"))["devices"]
+          phones = []
+          for runtime, choices in devices.items():
+              if ".iOS-" not in runtime:
+                  continue
+              version = tuple(map(int, runtime.split(".iOS-")[1].split("-")))
+              if (18, 0) <= version <= sdk:
+                  for choice in choices:
+                      if choice["name"].startswith("iPhone"):
+                          phones.append((version, choice["name"], choice["udid"]))
+          if not phones:
+              raise SystemExit("No compatible iPhone simulator: " + str(devices.keys()))
+          version, model, udid = max(phones)
+          print("Selected simulator", version, model, udid)
+          with open(os.environ["GITHUB_ENV"], "a") as output:
+              print("SIM_DEVICE=" + udid, file=output)
+          PY
+      - name: Test preview return position
+        run: |
+          set -eo pipefail
+          xcodebuild -project placard.xcodeproj -scheme placard -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM_DEVICE" -destination-timeout 120 \
+            -derivedDataPath "$RUNNER_TEMP/UITestBuild" -onlyUsePackageVersionsFromResolvedFile \
+            -parallel-testing-enabled NO -only-testing:CatalogUITests test | tee "$RUNNER_TEMP/catalog-ui.log" | \
+            grep -E 'Catalog return|error:|Test [Cc]ase|Executed [0-9]+ tests?|TEST (SUCCEEDED|FAILED)' || { tail -n 85 "$RUNNER_TEMP/catalog-ui.log"; exit 1; }

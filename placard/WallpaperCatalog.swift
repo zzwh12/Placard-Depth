@@ -259,6 +259,19 @@ actor RemoteAssetCache {
     }
 
     func data(for url: URL, refresh: Bool = false) async throws -> Data {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-UITestCatalog") {
+            // Exercise the normal CAP decoder with a long, deterministic feed.
+            // Let a mistaken reload last long enough to collapse the grid.
+            guard url.lastPathComponent == "wallpapers.json" else { return Data() }
+            try await Task.sleep(for: .milliseconds(450))
+            let samples: [[String: Any]] = (1...180).map { index in
+                ["name": "Preview \(index)", "file": "fixture-\(index).tendies",
+                 "creator": "Example", "preview": "example.png", "date": index]
+            }
+            return try JSONSerialization.data(withJSONObject: ["wallpapers": samples])
+        }
+        #endif
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
 

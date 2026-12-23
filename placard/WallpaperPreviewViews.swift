@@ -4,8 +4,8 @@ import UIKit
 
 struct WallpaperGrid: View {
     let wallpapers: [Wallpaper]
-    @Namespace private var transitionNamespace
-    @State private var selectedWallpaper: Wallpaper?
+    let transitionNamespace: Namespace.ID
+    @Binding var selectedWallpaper: Wallpaper?
 
     private let columns = [GridItem(.adaptive(minimum: 164, maximum: 260), spacing: 16)]
 
@@ -22,18 +22,13 @@ struct WallpaperGrid: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("wallpaper." + wallpaper.id)
                 .accessibilityHint("Open preview")
             }
         }
+        .scrollTargetLayout()
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .navigationDestination(item: $selectedWallpaper) { wallpaper in
-            WallpaperDetailView(
-                wallpaper: wallpaper,
-                showsAuthor: wallpaper.authors != nil,
-                transitionNamespace: transitionNamespace
-            )
-        }
     }
 }
 
